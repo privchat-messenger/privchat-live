@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=PrivChat Live
+Description=El logo de PrivChat sobre negro, al arrancar y al apagar
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/privchat
+ScriptFile=/usr/share/plymouth/themes/privchat/privchat.script

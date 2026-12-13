@@ -1,0 +1,10 @@
+#!/bin/sh
+# Para la barra: ensena la distribucion activa; con «siguiente», cambia.
+capas=$(setxkbmap -query | awk '/^layout/{print $2}')
+if [ "$1" = siguiente ]; then
+    primera=${capas%%,*}; resto=${capas#*,}
+    [ "$resto" = "$capas" ] && exit 0
+    setxkbmap -layout "$resto,$primera" -option grp:alt_shift_toggle
+    exit 0
+fi
+echo "${capas%%,*}" | tr a-z A-Z

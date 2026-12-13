@@ -1,0 +1,15 @@
+#!/bin/sh
+# PrivChat Live (§6.8): al apagar, después de parar la sesión de la app, borra
+# lo que la sesión dejó en tmpfs: la capa escribible del sistema (el home, los
+# diarios, las redes guardadas en esta sesión), /tmp, /dev/shm. Al borrarlo, el
+# núcleo libera esas páginas (las de un fichero aún abierto, cuando muere quien
+# lo tiene abierto) y, con init_on_free=1, las pone a cero.
+# Tiene que ser aquí y no en /usr/lib/systemd/system-shutdown: allí la capa ya
+# está desenganchada de /run/live/overlay y no se llega a ella (medido el 07-12).
+# Si se saca el USB, esto lo hace privchat-vigia, que ya está en RAM.
+for d in /run/live/overlay/rw /tmp /var/tmp /dev/shm /run/user /run/log/journal; do
+    [ -d "$d" ] || continue
+    find "$d" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
+done
+echo "privchat-borrar: quedan $(find /run/live/overlay/rw -type f 2>/dev/null | wc -l) ficheros en la capa" > /dev/kmsg 2>/dev/null
+exit 0

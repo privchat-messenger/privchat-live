@@ -1,0 +1,4 @@
+// PrivChat Live: sin caches binarias de apt. Cambian en cada construccion
+// (rompian la reproducibilidad en la F0) y en la imagen no se instala nada.
+Dir::Cache::pkgcache "";
+Dir::Cache::srcpkgcache "";

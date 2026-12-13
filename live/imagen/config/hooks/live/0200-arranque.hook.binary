@@ -1,0 +1,77 @@
+#!/bin/sh
+# PrivChat Live: el menu de arranque (diseno §6.2). Se ejecuta en binary/
+# antes de crear la ISO. Sustituye los menus de live-build por los propios:
+# «PrivChat Live» y «graficos seguros»; arranca solo a los 5 s y no suena.
+# La entrada «version anterior» solo existe en la imagen de disco (hacer-img.sh).
+set -e
+P=$(sed -n 's/^[[:space:]]*append //p' isolinux/live.cfg | head -1)
+[ -n "$P" ] || { echo "no encuentro los parametros del nucleo" >&2; exit 1; }
+SEG="nomodeset privchat.graficos=software"
+
+sed -i '/^insmod play/d; /^play /d' boot/grub/config.cfg
+grep -q '^set timeout=' boot/grub/config.cfg || echo 'set timeout=5' >> boot/grub/config.cfg
+
+# Sin el fondo de live-build (casco de Debian y «Built: <fecha>»): GRUB y su
+# tema no se actualizan (§10.1), asi que tras actualizar ensenaria la fecha
+# de la imagen grabada (diseno §13 L42). El resto del tema, igual.
+# Pero siempre con una imagen de fondo: GRUB 2.12 escala el fondo del tema aunque no
+# lo haya (gfxmenu/view.c, init_background) y deja pendiente «null src bitmap
+# in grub_video_bitmap_create_scaled», que en algunos PC sale en pantalla
+# (ASUS TUF, 08-12). El fondo es el cierre del video (docs/tiendas/video-final:
+# logo, nombre y dominio, sin fecha) con el menu debajo; «padding» lo escala
+# sin deformarlo a la resolucion que de el PC.
+FONDO=../config/includes.chroot/usr/share/privchat-live/grub-fondo.png
+[ -s "$FONDO" ] || { echo "falta $FONDO" >&2; exit 1; }
+cp "$FONDO" boot/grub/live-theme/fondo.png
+sed -i '/^desktop-image/d; /^desktop-color/d' boot/grub/live-theme/theme.txt
+sed -i '1i desktop-image: "fondo.png"\ndesktop-image-scale-method: "padding"\ndesktop-color: "#0c3123"' boot/grub/live-theme/theme.txt
+rm -f boot/grub/splash.png isolinux/splash.png
+cat > boot/grub/theme.cfg <<'EOF'
+set color_normal=light-gray/black
+set color_highlight=white/dark-gray
+set theme=/boot/grub/live-theme/theme.txt
+EOF
+sed -i '/^menu background /d' isolinux/stdmenu.cfg
+
+cat > boot/grub/grub.cfg <<EOF
+source /boot/grub/config.cfg
+
+menuentry "PrivChat Live" --hotkey=p {
+	linux	/live/vmlinuz $P findiso=\${iso_path}
+	initrd	/live/initrd.img
+}
+menuentry "PrivChat Live (gráficos seguros · safe graphics)" --hotkey=g {
+	linux	/live/vmlinuz $P $SEG findiso=\${iso_path}
+	initrd	/live/initrd.img
+}
+if [ "\${grub_platform}" = "efi" ]; then
+	menuentry "UEFI" --hotkey=f {
+		fwsetup
+	}
+fi
+EOF
+
+cat > isolinux/live.cfg <<EOF
+label privchat
+	menu label ^PrivChat Live
+	menu default
+	linux /live/vmlinuz
+	initrd /live/initrd.img
+	append $P
+
+label privchat-seguro
+	menu label PrivChat Live (^graficos seguros / safe graphics)
+	linux /live/vmlinuz
+	initrd /live/initrd.img
+	append $P $SEG
+EOF
+cat > isolinux/menu.cfg <<EOF
+menu hshift 0
+menu width 82
+menu title PrivChat Live
+include stdmenu.cfg
+include live.cfg
+menu clear
+EOF
+sed -i 's/^timeout 0$/timeout 50/' isolinux/isolinux.cfg
+grep -c menuentry boot/grub/grub.cfg

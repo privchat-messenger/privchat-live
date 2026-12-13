@@ -1,0 +1,12 @@
+[Unit]
+Description=PrivChat Live: mando por el segundo puerto serie (solo depuracion)
+After=live-config.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/privchat-mando
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

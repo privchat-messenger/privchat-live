@@ -1,0 +1,6 @@
+# Solo en la variante de depuracion, que no se publica: terminal y
+# herramientas para medir y manejar la app desde fuera.
+xterm procps iproute2 xdotool x11-apps imagemagick tcpdump
+xclip
+# L46/L47 (11-12): wifi simulado en la VM y diario del wifi
+pciutils usbutils rfkill iw hostapd

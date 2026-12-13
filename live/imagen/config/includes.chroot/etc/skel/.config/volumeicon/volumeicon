@@ -1,0 +1,6 @@
+[StatusIcon]
+# tema propio de volumeicon: Adwaita ya no trae los iconos de color
+theme=tango
+use_panel_specific_icons=false
+lmb_slider=true
+mmb_mute=true

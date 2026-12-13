@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Apagar
+Name[en]=Shut down
+Name[ru]=Выключить
+Name[zh]=关机
+Exec=/usr/bin/python3 -I /usr/lib/privchat-live/dialogo.py apagar
+Icon=/usr/share/privchat-live/apagar.png

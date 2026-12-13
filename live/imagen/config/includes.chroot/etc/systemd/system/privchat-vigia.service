@@ -1,0 +1,15 @@
+[Unit]
+Description=PrivChat Live: apagar si se saca el medio de arranque
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/privchat-vigia
+Restart=always
+RestartSec=1
+OOMScoreAdjust=-1000
+
+[Install]
+WantedBy=sysinit.target

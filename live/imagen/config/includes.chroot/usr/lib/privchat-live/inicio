@@ -1,0 +1,30 @@
+#!/bin/sh
+# PrivChat Live: arranque de la pantalla (servicio privchat-inicio, como root).
+# 1) la bienvenida en su propio servidor X; 2) la sesion del usuario privchat.
+# Si la bienvenida falla, se entra igual con lo de serie: nadie se queda
+# delante de una pantalla negra.
+mkdir -p /run/privchat-live
+chmod 0755 /run/privchat-live
+rm -f /run/privchat-live/sesion.env
+# El USB de arranque no se ofrece en la barra (udiskie): ni su sistema ni el
+# volumen persistente, que solo abre la bienvenida (diseno §6.6, §6.8).
+disco=$(python3 -I -c 'import sys; sys.path.insert(0, "/usr/lib/privchat-live")
+import volumen
+pa = volumen.particion_arranque()
+d = volumen.disco_arranque()[0] if pa else None
+print((d or (pa[0] if pa else "")).replace("/dev/", ""))' 2>/dev/null)
+if [ -n "$disco" ]; then
+    mkdir -p /run/udev/rules.d
+    printf 'SUBSYSTEM=="block", KERNEL=="%s*", ENV{UDISKS_IGNORE}="1"\n' "$disco" \
+        > /run/udev/rules.d/80-privchat-arranque.rules
+    udevadm control --reload
+    udevadm trigger --subsystem-match=block --action=change
+fi
+xinit /usr/lib/privchat-live/escala /usr/bin/python3 -I /usr/lib/privchat-live/bienvenida.py -- /usr/bin/Xorg :0 vt1 \
+    -nolisten tcp -keeptty -novtswitch -background none >/run/privchat-live/bienvenida.log 2>&1
+if [ ! -s /run/privchat-live/sesion.env ]; then
+    printf 'LANG=es_ES.UTF-8\nLANGUAGE=es\nXKB_CAPAS=es,us\nXKB_VARIANTE=\nTZ=:UTC\nPRIVCHAT_LIVE=1\n' \
+        > /run/privchat-live/sesion.env
+fi
+chmod 0644 /run/privchat-live/sesion.env
+exec systemctl start --no-block privchat-sesion.service

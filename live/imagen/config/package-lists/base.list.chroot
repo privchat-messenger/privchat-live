@@ -1,0 +1,56 @@
+# PrivChat Live: lo que lleva la imagen (diseno §6.1). Lo de depuracion va
+# en depuracion.list.chroot, que solo entra con VARIANTE=depuracion.
+
+# arranque y sesion live
+live-boot live-config live-config-systemd user-setup
+systemd-sysv libpam-systemd dbus-user-session
+zstd
+
+# graficos y sesion: X11, openbox y una barra
+xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev
+xserver-xorg-video-vesa xserver-xorg-video-amdgpu xserver-xorg-video-intel
+xinit x11-xserver-utils x11-xkb-utils libgl1-mesa-dri
+openbox tint2
+
+# bandeja de la barra: red, sonido, bateria
+network-manager-applet volumeicon-alsa cbatticon
+
+# la bienvenida y los dialogos de la sesion (Python con GTK 3)
+python3 python3-gi gir1.2-gtk-3.0 librsvg2-common
+
+# sonido
+pipewire pipewire-alsa pipewire-pulse wireplumber alsa-utils
+
+# red, cortafuegos, disco, Bluetooth
+network-manager wpasupplicant polkitd nftables cryptsetup e2fsprogs dosfstools gdisk
+# wpasupplicant: sin el NetworkManager no maneja ninguna wifi (ASUS con AX201, 08-12)
+# plymouth: el logo al arrancar y al apagar, y tapa los avisos de apagar el live
+plymouth
+udisks2 bluez
+# el segundo USB, desde la barra y solo al pedirlo (§6.7.2, §6.8)
+udiskie
+# raices TLS: sin ellas lyrebird no puede comprobar los servidores webtunnel
+# (L39, medido el 07-12) ni la app los de «Buscar mas puentes»
+ca-certificates
+
+# fuentes: Noto con CJK y emoji (la app solo trae Roboto)
+fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+
+# multimedia de la app (P15: todos los codecs)
+gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
+gstreamer1.0-plugins-ugly gstreamer1.0-libav libavcodec61
+libgtk-3-0t64 xdg-utils
+
+# idiomas y teclado
+locales keyboard-configuration console-setup
+
+# firmware no libre (P16) y microcodigo
+firmware-iwlwifi firmware-atheros firmware-realtek firmware-brcm80211
+firmware-mediatek firmware-misc-nonfree firmware-amd-graphics
+firmware-intel-graphics firmware-sof-signed intel-microcode amd64-microcode
+
+# verificacion de actualizaciones (F4)
+gpgv
+
+# el postinst del .deb de la app necesita /etc/xdg/menus (L40)
+lxmenu-data

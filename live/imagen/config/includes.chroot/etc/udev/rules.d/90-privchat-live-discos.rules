@@ -1,0 +1,8 @@
+# PrivChat Live (§6.8): los discos internos no se ofrecen ni se montan.
+# udisks2 solo ve lo que se enchufa por USB o es extraible.
+SUBSYSTEM=="block", ENV{ID_BUS}!="usb", ATTR{removable}!="1", ENV{UDISKS_IGNORE}="1", ENV{UDISKS_AUTO}="0"
+SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{UDISKS_AUTO}="0"
+# el volumen persistente abierto (lo monta la bienvenida, no la barra)
+SUBSYSTEM=="block", ENV{DM_NAME}=="privchat-datos", ENV{UDISKS_IGNORE}="1"
+# el USB de arranque lo marca en tiempo de ejecucion /usr/lib/privchat-live/inicio
+# (/run/udev/rules.d/80-privchat-arranque.rules)

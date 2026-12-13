@@ -1,0 +1,86 @@
+#!/bin/bash
+# PrivChat Live (depuracion): mide la imagen arrancada y lo escribe en la consola
+# serie (el anfitrion lo recoge con -serial file:). Solo para la imagen de
+# depuracion; la imagen de verdad no lleva esto.
+trap "" HUP
+exec >/dev/ttyS0 2>&1
+m() { echo "F0| $*"; }
+m "INICIO $(date -u +%FT%TZ)"
+m "kernel $(uname -r) | $(. /etc/os-release; echo "$PRETTY_NAME") | debian $(cat /etc/debian_version)"
+m "cmdline $(cat /proc/cmdline)"
+[ -d /sys/firmware/efi ] && m "firmware UEFI" || m "firmware BIOS"
+command -v mokutil >/dev/null && m "secureboot $(mokutil --sb-state 2>&1)"
+od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null | awk '{m="no"; if($5==1)m="SI"; print "F0| secure boot activo: " m}'
+systemctl is-system-running --wait >/dev/null 2>&1
+m "systemd-analyze: $(systemd-analyze 2>&1 | head -1)"
+systemd-analyze blame 2>/dev/null | head -8 | sed 's/^/F0| blame /'
+m "estado: $(systemctl is-system-running) | fallidos: $(systemctl --failed --no-legend | awk '{print $2}' | xargs)"
+free -m | sed 's/^/F0| free /'
+m "swap: $(swapon --show --noheadings | wc -l) zonas | discos: $(lsblk -dno NAME,SIZE,RO,TYPE | xargs)"
+m "montajes live: $(findmnt -no SOURCE,TARGET,FSTYPE /run/live/medium 2>/dev/null) | persistencia: $(findmnt -rno TARGET | grep -c persistence)"
+m "efi_pstore cargado: $(lsmod | grep -c efi_pstore) | pstore: $(ls /sys/fs/pstore 2>/dev/null | wc -l) ficheros"
+m "usuario: $(id privchat) | resolv.conf: $(grep -c nameserver /etc/resolv.conf 2>/dev/null) servidores"
+m "pantalla: inicio $(systemctl is-active privchat-inicio) | sesion $(systemctl is-active privchat-sesion) | getty@tty1 $(systemctl is-enabled getty@tty1 2>&1)"
+m "sesiones: $(loginctl list-sessions --no-legend | xargs)"
+m "bienvenida: $(tr "\n" " " < /run/privchat-live/sesion.env 2>/dev/null)"
+grep -v '^$' /run/privchat-live/bienvenida.log 2>/dev/null | tail -5 | sed 's/^/F0| bienvenida.log /'
+# volumen persistente (F2)
+m "volumen: $(findmnt -no SOURCE,OPTIONS /run/privchat-live/volumen 2>/dev/null || echo cerrado)"
+m "volumen datos app: $(findmnt -no SOURCE,OPTIONS /home/privchat/.local/share/privchat 2>/dev/null || echo en RAM)"
+m "volumen wifi: $(findmnt -no OPTIONS /etc/NetworkManager/system-connections 2>/dev/null || echo en RAM)"
+m "volumen version: $(cat /run/privchat-live/volumen/version 2>/dev/null) | ajustes: $(cat /run/privchat-live/volumen/ajustes.json 2>/dev/null)"
+m "particiones: $(lsblk -no NAME,PARTLABEL,FSTYPE,SIZE | xargs)"
+m "udisks ignora: $(for d in /sys/class/block/*; do n=${d##*/}; udevadm info -q property -n $n 2>/dev/null | grep -q UDISKS_IGNORE=1 && printf '%s ' $n; done)"
+m "zona: $(readlink /etc/localtime) | hora $(date '+%F %T %Z')"
+m "idiomas: $(locale -a | grep -i utf | xargs)"
+m "timesyncd: $(systemctl is-enabled systemd-timesyncd 2>&1) | nftables: $(systemctl is-active nftables) | suspend: $(systemctl is-enabled suspend.target 2>&1)"
+m "paquetes: $(dpkg-query -W | wc -l) | privchat $(dpkg-query -W -f '${Version}' privchat) | imagen $(cat /etc/privchat-live/version)"
+m "no lleva (salvo xterm de depuracion): $(dpkg-query -W -f '${Package}\n' | grep -E '^(firefox.*|chromium|thunderbird|sudo|openssh-server|cups|avahi-daemon|modemmanager|brltty|systemd-timesyncd|chrony|ntp|ntpsec|tor|openjdk.*|default-jre)$' | xargs)"
+m "audio: $(aplay -l 2>&1 | grep -c '^card') tarjetas, $(arecord -l 2>&1 | grep -c '^card') de captura | camara: $(ls /dev/video* 2>/dev/null | xargs) | bluetooth: $(ls /sys/class/bluetooth 2>/dev/null | xargs)"
+
+# red: esperar a la ruta por defecto
+for i in $(seq 1 60); do ip -4 route show default | grep -q . && break; sleep 1; done
+m "red: $(ip -4 -br addr | xargs) | ruta: $(ip -4 route show default)"
+
+# cortafuegos: root no sale, privchat sale a publicas y no a privadas
+p() { timeout 6 bash -c "exec 3<>/dev/tcp/$1/$2" 2>/dev/null && echo abre || echo cerrado; }
+m "cortafuegos root->1.1.1.1:443 $(p 1.1.1.1 443) (debe: cerrado)"
+m "cortafuegos privchat->1.1.1.1:443 $(runuser -u privchat -- bash -c "$(declare -f p); p 1.1.1.1 443") (debe: abre)"
+m "cortafuegos privchat->10.0.2.2:22 $(runuser -u privchat -- bash -c "$(declare -f p); p 10.0.2.2 22") (debe: cerrado)"
+dnsesp="no resuelve"; grep -q PRIVCHAT_LIVE_DNS=1 /run/privchat-live/sesion.env 2>/dev/null && dnsesp=resuelve
+m "dns privchat: $(runuser -u privchat -- getent hosts deb.debian.org >/dev/null && echo resuelve || echo no resuelve) (debe: $dnsesp)"
+m "dns root: $(getent hosts deb.debian.org >/dev/null && echo resuelve || echo no resuelve) (debe: no resuelve)"
+
+# F3: huellas vistas desde dentro
+m "f3 swap: [$(swapon --show --noheadings | xargs)] | discos montados: [$(grep -E '^/dev/(vd|nvme|sd[b-z])' /proc/mounts | grep -v privchat | awk '{print $1" "$2}' | xargs)]"
+m "f3 core_pattern: $(cat /proc/sys/kernel/core_pattern) | ulimit -c: $(ulimit -c) | suid_dumpable: $(cat /proc/sys/fs/suid_dumpable)"
+m "f3 nombre: $(hostname) | init_on_free: $(grep -o 'init_on_free=[0-9]' /proc/cmdline) | efi_pstore: $(lsmod | grep -c efi_pstore) | pstore: [$(ls /sys/fs/pstore 2>/dev/null | xargs)]"
+m "f3 vigia: $(systemctl is-active privchat-vigia) | $(journalctl -k --no-pager | grep -o 'privchat-vigia: vigilando.*' | tail -1)"
+m "f3 udisks ignora: $(for d in /dev/vd?; do echo -n "$d=$(udevadm info -q property $d | grep -c UDISKS_IGNORE=1) "; done)"
+m "f3 MAC: $(cat /sys/class/net/e*/address 2>/dev/null | xargs) | hwclock: $(hwclock -r 2>&1) | date: $(date -u +%FT%TZ)"
+
+# sesion grafica: memoria de la app tras 60 s
+sleep 60
+pid=$(pgrep -u privchat -f '/opt/privchat/bin/PrivChat' | head -1)
+m "app: pid ${pid:-ninguno} | $(tr "\0" "\n" < /proc/$pid/environ 2>/dev/null | grep -E '^(LANG|PRIVCHAT_LIVE|PRIVCHAT_LIVE_DNS|SKIKO_RENDER_API|TZ)=' | xargs)"
+m "ventanas: $(runuser -u privchat -- env DISPLAY=:0 xdotool search --onlyvisible --name . getwindowname %@ 2>/dev/null | head -5 | tr "\n" "|")"
+m "pipewire del usuario: $(pgrep -u privchat -c pipewire) procesos | wpctl: $(runuser -u privchat -- env XDG_RUNTIME_DIR=/run/user/1000 wpctl status 2>/dev/null | grep -cE 'Sink|Source') lineas"
+rss=$(ps -u privchat -o rss=,comm= | awk '/java|PrivChat/{s+=$1} END{print int(s/1024)}')
+m "RSS de la app con la ventana abierta: ${rss} MiB"
+m "RSS de Xorg: $(ps -C Xorg -o rss= | awk '{print int($1/1024)}') MiB"
+free -m | sed 's/^/F0| free-con-app /'
+
+# Tor: autoprueba directa y por puentes, como el usuario privchat
+for modo in directo puentes; do
+    extra=""; [ $modo = puentes ] && extra="--puentes"
+    d=/tmp/f0-auto-$modo
+    t0=$(date +%s)
+    runuser -u privchat -- /opt/privchat/bin/PrivChat --autoprueba $extra --datos "$d" 2>&1 \
+        | grep -E 'TOR |ONLINE|FALLO|SIN RESPUESTA|Exception|Error' | head -20 | sed "s/^/F0| tor-$modo /"
+    m "tor-$modo: codigo ${PIPESTATUS[0]} en $(( $(date +%s) - t0 )) s"
+done
+free -m | sed 's/^/F0| free-final /'
+nft list ruleset | grep -E 'counter|comment' | sed 's/^/F0| nft /'
+journalctl -k --no-pager | grep -c 'salida rechazada' | sed 's/^/F0| rechazos en el diario: /'
+journalctl -k --no-pager | grep 'salida rechazada' | head -10 | sed 's/^/F0| rechazo /'
+m "FIN $(date -u +%FT%TZ)"

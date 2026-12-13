@@ -1,0 +1,30 @@
+#!/bin/sh
+# PrivChat Live: escala para pantallas de alta densidad (L16 del diseno).
+# Se ejecuta dentro del servidor X de la bienvenida, antes que ella: mira la
+# pantalla con xrandr y elige 1, 1.25, 1.5 o 2, como los escalones de Windows. La pone como Xft.dpi (lo leen GTK,
+# la bienvenida y la barra) y la deja en /run/privchat-live/escala.env para
+# la sesion, que se la pasa a la app (Compose la lee con skiko.linux.autodpi).
+# privchat.escala=1|1.25|1.5|2 en la linea del nucleo manda sobre el calculo.
+# Uso: escala <orden a ejecutar con la escala puesta>
+e=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^privchat\.escala=\(1\|1\.25\|1\.5\|2\)$/\1/p' | tail -n 1)
+if [ -z "$e" ]; then
+    # la salida principal, o la primera conectada: "1920x1080+0+0 ... 344mm x 194mm"
+    linea=$(xrandr --query 2>/dev/null | grep ' connected' | grep ' primary ' | head -n 1)
+    [ -n "$linea" ] || linea=$(xrandr --query 2>/dev/null | grep ' connected' | head -n 1)
+    px=$(echo "$linea" | sed -n 's/.* \([0-9][0-9]*\)x[0-9][0-9]*+[0-9][0-9]*+[0-9][0-9]*.*/\1/p')
+    mm=$(echo "$linea" | sed -n 's/.* \([0-9][0-9]*\)mm x [0-9][0-9]*mm.*/\1/p')
+    # Puntos por pulgada; con la escala tienen que quedar 1024 puntos de ancho.
+    # Proyectores y pantallas sin medidas dan 0 mm: se quedan en 1.
+    e=$(awk -v px="${px:-0}" -v mm="${mm:-0}" 'BEGIN {
+        if (px <= 0 || mm <= 0) { print 1; exit }
+        ppp = px * 25.4 / mm
+        if (ppp >= 168 && px / 2 >= 1024) print 2
+        else if (ppp >= 144 && px / 1.5 >= 1024) print 1.5
+        else if (ppp >= 120 && px / 1.25 >= 1024) print 1.25
+        else print 1 }')
+fi
+dpi=$(awk -v e="$e" 'BEGIN { printf "%d", 96 * e }')
+printf 'PRIVCHAT_ESCALA=%s\nPRIVCHAT_DPI=%s\n' "$e" "$dpi" > /run/privchat-live/escala.env
+chmod 0644 /run/privchat-live/escala.env
+echo "Xft.dpi: $dpi" | xrdb -merge
+exec "$@"

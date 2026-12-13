@@ -1,0 +1,26 @@
+#!/bin/bash
+# PrivChat Live, SOLO variante de depuracion: mando por el segundo puerto serie
+# (ttyS1). Cada linea que llega es una orden de bash; se ejecuta como la persona
+# de la sesion (privchat, DISPLAY=:0) o, si empieza por "root:", como root. La
+# salida vuelve por el mismo puerto y termina en "MANDO-FIN <codigo>".
+# Es una puerta trasera a proposito para las pruebas: construir.sh la quita de
+# la variante producto y comprueba que no esta.
+# setsid: ninguna orden tiene terminal de control, asi que nada (polkit, sudo)
+# puede quedarse esperando una contrasena por este puerto.
+trap "" HUP
+P=/dev/ttyS1
+[ -c "$P" ] || exit 0
+stty -F "$P" 115200 raw -echo -icrnl -onlcr
+exec 3<>"$P"
+echo "MANDO-LISTO" >&3
+while IFS= read -r -u 3 linea; do
+    linea=${linea%$'\r'}
+    [ -n "$linea" ] || continue
+    if [[ $linea == root:* ]]; then
+        setsid -w timeout 600 bash -c "${linea#root:}" </dev/null >&3 2>&1
+    else
+        setsid -w timeout 600 runuser -u privchat -- env DISPLAY=:0 HOME=/home/privchat \
+            XAUTHORITY=/home/privchat/.Xauthority bash -c "$linea" </dev/null >&3 2>&1
+    fi
+    echo "MANDO-FIN $?" >&3
+done

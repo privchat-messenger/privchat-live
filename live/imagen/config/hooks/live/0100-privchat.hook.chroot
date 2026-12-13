@@ -1,0 +1,56 @@
+#!/bin/sh
+# PrivChat Live: servicios, idiomas y ajustes del sistema (diseno §6).
+set -e
+chmod 0755 /usr/lib/privchat-live/* 2>/dev/null || true
+
+# idiomas de la bienvenida y de la app
+for l in es_ES en_US ru_RU zh_CN; do
+    sed -i "s/^# *\($l.UTF-8 UTF-8\)/\1/" /etc/locale.gen
+done
+locale-gen
+
+# servicios
+systemctl enable nftables.service NetworkManager.service privchat-inicio.service
+# apagar si se saca el USB (§6.8)
+chmod 0755 /usr/local/sbin/privchat-vigia /usr/local/sbin/privchat-borrar
+systemctl enable privchat-vigia.service privchat-borrar.service
+systemctl mask getty@tty1.service serial-getty@ttyS0.service
+systemctl mask systemd-timesyncd.service apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
+# sin suspender ni hibernar (§6.8): con el volumen abierto las claves seguirian en RAM
+systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+# sin volcados de fallo
+systemctl mask systemd-coredump.socket 2>/dev/null || true
+
+# openbox: toda ventana normal, maximizada (la de PrivChat); los dialogos no
+python3 - <<'PY'
+import re
+p = "/etc/xdg/openbox/rc.xml"
+t = open(p).read()
+regla = ('<application type="normal">\n  <maximized>yes</maximized>\n  <decor>no</decor>\n</application>\n'
+         '<application type="dialog">\n  <focus>yes</focus>\n  <layer>above</layer>\n</application>\n')
+t = t.replace("</applications>", regla + "</applications>", 1)
+# sin escritorios virtuales: uno solo
+t = re.sub(r"<number>\d+</number>", "<number>1</number>", t, count=1)
+open(p, "w").write(t)
+PY
+
+# repaso de la particion de sistema tras un corte del actualizador (§10.1):
+# fsck.fat en el initramfs y el script que lo usa antes de montar el USB
+chmod 0755 /etc/initramfs-tools/hooks/privchat-fsck /etc/initramfs-tools/scripts/live-premount/privchat-fsck
+# el logo de arranque y apagado (§6.2): en el initramfs, que se rehace aqui
+plymouth-set-default-theme privchat
+update-initramfs -u -k all
+
+# depuracion: medidas por la consola serie y bienvenida automatica
+if [ -e /etc/privchat-live/depuracion ]; then
+    chmod 0755 /usr/local/sbin/privchat-medidas
+    systemctl enable privchat-medidas.service
+    chmod 0755 /usr/local/sbin/privchat-mando
+    systemctl enable privchat-mando.service
+    chmod 0755 /usr/local/sbin/privchat-red-diario
+    systemctl enable privchat-red-diario.service
+fi
+
+# que no quede nada de la construccion que delate cuando ni donde se hizo
+rm -f /etc/machine-id /var/lib/dbus/machine-id
+: > /etc/machine-id

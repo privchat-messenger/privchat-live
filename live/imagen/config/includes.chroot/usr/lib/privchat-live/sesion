@@ -1,0 +1,36 @@
+#!/bin/sh
+# PrivChat Live: la sesion X del usuario privchat (diseno §6.3).
+# Barra con red, sonido, bateria, teclado, hora y apagar; la app maximizada.
+# Si la app se cierra, se ofrece «Abrir PrivChat» o «Apagar».
+# Los ajustes de la bienvenida mandan sobre lo que ponga PAM (/etc/default/locale).
+unset LC_ALL LC_MESSAGES LC_CTYPE LANGUAGE
+set -a
+. /run/privchat-live/sesion.env
+# escala de pantallas densas, calculada por «escala» antes de la bienvenida (L16)
+[ -r /run/privchat-live/escala.env ] && . /run/privchat-live/escala.env
+set +a
+if [ -n "$PRIVCHAT_DPI" ] && [ "$PRIVCHAT_DPI" != 96 ]; then
+    echo "Xft.dpi: $PRIVCHAT_DPI" | xrdb -merge
+fi
+setxkbmap -layout "${XKB_CAPAS:-es,us}" -variant "${XKB_VARIANTE:-}" -option grp:alt_shift_toggle
+xsetroot -solid '#1b2026'
+openbox &
+sleep 1
+tint2 -c /etc/privchat-live/tint2rc &
+nm-applet &
+volumeicon &
+# el segundo USB: se monta solo al pedirlo, sin ejecutar nada (udisks2, §6.8)
+udiskie --no-automount --no-notify --tray --no-file-manager --no-terminal --no-password-cache &
+# la bateria solo donde la hay; iconos simbolicos (Adwaita ya no trae los de color)
+ls /sys/class/power_supply/BAT* >/dev/null 2>&1 && cbatticon -i symbolic &
+while :; do
+    # Los plazos de circuito que arti aprendio en la sesion anterior: en una
+    # red rapida quedan en unos 300 ms y con ellos los circuitos onion (mas
+    # largos, por vanguardias fijas) no llegan nunca a tiempo, y la direccion
+    # queda inalcanzable al volver a abrir (L4 del diseno). Sin el fichero,
+    # arti empieza con su plazo de partida y los vuelve a aprender.
+    rm -f "$HOME/.local/share/privchat/tor_state/state/circuit_timeouts.json"
+    /opt/privchat/bin/PrivChat
+    /usr/bin/python3 -I /usr/lib/privchat-live/dialogo.py cerrada || break
+done
+systemctl poweroff

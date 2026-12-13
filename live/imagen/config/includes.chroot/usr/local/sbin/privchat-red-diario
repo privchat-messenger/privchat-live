@@ -1,0 +1,43 @@
+#!/bin/bash
+# PrivChat Live (solo depuracion, L47): diario del wifi desde el arranque.
+# Cada 5 s durante 15 min apunta si hay tarjeta wifi, rfkill, el estado de
+# NetworkManager y sus conexiones; al final, lo que dijeron el nucleo y
+# NetworkManager/wpa_supplicant. Queda en /run/privchat-live/informe-red.txt
+# (legible por el usuario, para copiarlo a otro USB desde xterm) y, al
+# acabar, en la consola serie. La imagen de verdad no lleva esto.
+trap "" HUP
+mkdir -p /run/privchat-live
+F=/run/privchat-live/informe-red.txt
+: > "$F"; chmod 644 "$F"
+t0=$(cut -d. -f1 /proc/uptime)
+m() { echo "RED| $*" >> "$F"; }
+m "INICIO uptime=${t0}s $(date -u +%FT%TZ) imagen $(cat /etc/privchat-live/version 2>/dev/null)"
+m "pci red: $(lspci -nn 2>/dev/null | grep -iE 'network|wireless|ethernet' | xargs)"
+m "usb red: $(lsusb 2>/dev/null | grep -iE 'wireless|wlan|802.11|realtek|mediatek|ralink|atheros' | xargs)"
+ultimo=""
+for i in $(seq 1 180); do
+    up=$(cut -d. -f1 /proc/uptime)
+    wl=$(ls -d /sys/class/net/*/wireless 2>/dev/null | awk -F/ '{print $5}' | xargs)
+    rf=$(rfkill -rn 2>/dev/null | awk '{printf "%s:%s/%s:%s:%s ", $1,$2,$3,$4,$5}')
+    nm=$(nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>/dev/null | grep -v ':loopback:' | xargs)
+    gen=$(nmcli -t -f STATE,WIFI-HW,WIFI networking general 2>/dev/null; nmcli -t -f STATE,WIFI-HW,WIFI general 2>/dev/null | head -1)
+    con=$(ls /etc/NetworkManager/system-connections 2>/dev/null | wc -l)
+    act=$(nmcli -t -f NAME,DEVICE connection show --active 2>/dev/null | xargs)
+    vis=$(nmcli -t -f SSID device wifi list --rescan no 2>/dev/null | grep -c .)
+    linea="wifi=[$wl] rfkill=[$rf] nm=[$nm] general=[$gen] guardadas=$con activas=[$act] redes_vistas=$vis"
+    if [ "$linea" != "$ultimo" ]; then m "t=${up}s $linea"; ultimo=$linea; fi
+    sleep 5
+done
+m "== nucleo (wifi, firmware, rfkill)"
+journalctl -k -b --no-pager -o short-monotonic 2>/dev/null | grep -iE 'iwlwifi|firmware|rfkill|wlan|wlp|cfg80211|ath[0-9]+k|rtw|mt7|brcm|asus' | head -120 | sed 's/^/RED| k /' >> "$F"
+m "== NetworkManager y wpa_supplicant"
+journalctl -b --no-pager -o short-monotonic -u NetworkManager -u wpa_supplicant 2>/dev/null | grep -viE 'dhcp4 .*option|dhcp6 .*option' | head -250 | sed 's/^/RED| nm /' >> "$F"
+m "== conexiones guardadas (sin contrasenas)"
+for c in /etc/NetworkManager/system-connections/*; do
+    [ -f "$c" ] || continue
+    m "fichero $(basename "$c") $(stat -c '%U %a' "$c")"
+    grep -vE '^(psk|password|wep-key[0-9]?|leap-password|private-key-password)=' "$c" | sed 's/^/RED| c /' >> "$F"
+done
+m "FIN $(date -u +%FT%TZ)"
+# a la consola serie de la VM; en un PC sin puerto serie no hace falta
+timeout 10 cat "$F" > /dev/ttyS0 2>/dev/null || true

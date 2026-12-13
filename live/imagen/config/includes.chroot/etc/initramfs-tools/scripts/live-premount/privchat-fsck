@@ -1,0 +1,39 @@
+#!/bin/sh
+# PrivChat Live (diseno §10.1): la particion de sistema del USB solo se monta
+# para escribir cuando el actualizador copia una version nueva. Si eso se corta
+# (se saca el USB, se va la luz), la FAT queda con el bit de «sucio» y puede
+# quedar incoherente: el 07-12, tras un corte, el nucleo la dejo en solo
+# lectura al borrar lo copiado a medias y el USB ya no se podia actualizar.
+# Aqui, antes de que live-boot la monte, se repasa con fsck.fat, y solo si
+# tiene ese bit: un USB que nunca se corto no se toca.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+    prereqs) prereqs; exit 0 ;;
+esac
+
+# solo al arrancar de la imagen de disco: la ISO no se escribe nunca
+grep -q "live-media-path=/live-" /proc/cmdline || exit 0
+[ -x /sbin/fsck.fat ] || exit 0
+LOG=/run/privchat-fsck.log
+
+i=0
+while [ "$i" -lt 10 ]; do
+    for d in $(blkid -o device -t LABEL=PRIVCHAT 2>/dev/null); do
+        # la particion de la imagen se llama PrivChat en la GPT: nada mas
+        [ "$(blkid -p -s PART_ENTRY_NAME -o value "$d" 2>/dev/null)" = "PrivChat" ] || continue
+        if fsck.fat -n "$d" 2>&1 | grep -q "Dirty bit is set"; then
+            echo "$d: bit de sucio puesto, fsck.fat -a" >> "$LOG"
+            fsck.fat -a -w "$d" >> "$LOG" 2>&1
+            echo "$d: fsck.fat salio con $?" >> "$LOG"
+        else
+            echo "$d: limpia" >> "$LOG"
+        fi
+        exit 0
+    done
+    # el USB puede tardar en aparecer; live-boot espera igual por el
+    sleep 1
+    i=$((i + 1))
+done
+echo "no aparece la particion PrivChat" >> "$LOG"
+exit 0

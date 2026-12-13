@@ -1,0 +1,17 @@
+[Unit]
+Description=PrivChat Live: borrar lo de la sesión al apagar
+DefaultDependencies=no
+After=local-fs.target
+# se para DESPUÉS que la sesión de la app y que los usuarios
+Before=privchat-inicio.service privchat-sesion.service systemd-user-sessions.service user.slice shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/local/sbin/privchat-borrar
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

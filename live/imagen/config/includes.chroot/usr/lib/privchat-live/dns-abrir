@@ -1,0 +1,6 @@
+#!/bin/sh
+# PrivChat Live, P11: «Esta red bloquea Tor». Solo para esta sesion, deja al
+# usuario de la app (uid 1000) consultar nombres por UDP y TCP al puerto 53,
+# tambien al router de la red local, que es donde suele estar el DNS.
+nft insert rule inet privchat salida meta skuid 1000 udp dport 53 ct state new accept comment '"P11 DNS"'
+nft insert rule inet privchat salida meta skuid 1000 tcp dport 53 ct state new accept comment '"P11 DNS"'

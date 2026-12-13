@@ -1,0 +1,12 @@
+[Unit]
+Description=PrivChat Live: medidas por la consola serie (solo depuracion)
+After=network.target live-config.service nftables.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/privchat-medidas
+StandardOutput=journal+console
+TimeoutStartSec=1200
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,156 @@
+#!/usr/bin/python3 -I
+# PrivChat Live: si desaparece el medio de arranque (USB sacado o DVD
+# expulsado), apaga en el acto (§6.8 del diseño). Lo que hace falta para
+# apagar ya está en RAM y bloqueado allí:
+# - este proceso, con todo lo que importa cargado al empezar;
+# - systemd-shutdown y sus bibliotecas, mapeados y bloqueados con mlock, para
+#   que el núcleo no tenga que leerlos de un USB que ya no está.
+# Al apagar, systemd-shutdown mata los procesos, que liberan su memoria (con
+# init_on_free=1 el núcleo la pone a cero), desmonta y cierra el volumen
+# cifrado. Antes, este proceso mata la sesión y borra lo que dejó en tmpfs.
+# Es la idea de udev-watchdog y memlockd de Tails, sin paquetes nuevos.
+import ctypes
+import mmap
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+from gi.repository import Gio, GLib
+
+MEDIO = "/run/live/medium"
+# lo que la sesión deja en tmpfs: hay que borrarlo para que el núcleo libere
+# esas páginas y las ponga a cero (init_on_free no toca ficheros vivos)
+BORRAR = ["/run/live/overlay/rw", "/tmp", "/var/tmp", "/dev/shm", "/run/user",
+          "/run/log/journal"]
+BLOQUEAR = ["/usr/lib/systemd/systemd-shutdown", "/usr/lib/systemd/systemd",
+            "/usr/bin/python3"]
+
+
+def registro(texto):
+    try:
+        with open("/dev/kmsg", "w") as k:
+            k.write("privchat-vigia: %s\n" % texto)
+    except OSError:
+        pass
+
+
+def dispositivo_medio():
+    with open("/proc/mounts") as f:
+        for linea in f:
+            p = linea.split()
+            if len(p) > 1 and p[1] == MEDIO and p[0].startswith("/dev/"):
+                return os.path.basename(os.path.realpath(p[0]))
+    return None
+
+
+def bibliotecas(rutas):
+    todo = set(rutas)
+    for r in rutas:
+        try:
+            salida = subprocess.run(["ldd", r], capture_output=True, text=True, check=False).stdout
+        except OSError:
+            continue
+        for linea in salida.splitlines():
+            for trozo in linea.split():
+                if trozo.startswith("/"):
+                    todo.add(os.path.realpath(trozo))
+    return sorted(t for t in todo if os.path.isfile(t))
+
+
+def bloquear(ficheros):
+    mapas = []
+    for f in ficheros:
+        try:
+            with open(f, "rb") as h:
+                m = mmap.mmap(h.fileno(), 0, prot=mmap.PROT_READ)
+            mapas.append(m)
+        except (OSError, ValueError):
+            pass
+    libc = ctypes.CDLL(None, use_errno=True)
+    MCL_CURRENT, MCL_FUTURE = 1, 2
+    if libc.mlockall(MCL_CURRENT | MCL_FUTURE) != 0:
+        registro("mlockall falló: %s" % os.strerror(ctypes.get_errno()))
+    return mapas
+
+
+def presente(nombre):
+    base = "/sys/class/block/" + nombre
+    if not os.path.exists(base):
+        return False
+    if nombre.startswith("sr"):
+        try:
+            with open(base + "/size") as f:
+                return int(f.read().strip() or "0") > 0
+        except (OSError, ValueError):
+            return False
+    return True
+
+
+def matar_sesion():
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            if os.stat("/proc/" + pid).st_uid == 1000:
+                os.kill(int(pid), signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def borrar():
+    for d in BORRAR:
+        try:
+            entradas = list(os.scandir(d))
+        except OSError:
+            continue
+        for e in entradas:
+            try:
+                if e.is_dir(follow_symlinks=False):
+                    shutil.rmtree(e.path, ignore_errors=True)
+                else:
+                    os.unlink(e.path)
+            except OSError:
+                pass
+
+
+def apagar():
+    registro("el medio de arranque ha desaparecido: apagando")
+    matar_sesion()
+    borrar()
+    try:
+        con = Gio.DBusConnection.new_for_address_sync(
+            "unix:path=/run/systemd/private", Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT, None, None)
+        con.call_sync("org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+                      "org.freedesktop.systemd1.Manager", "PowerOff", None, None,
+                      Gio.DBusCallFlags.NONE, 5000, None)
+    except GLib.Error as e:
+        registro("PowerOff por D-Bus falló (%s): apagado inmediato" % e.message)
+    time.sleep(10)
+    # último recurso: sin matar procesos ni desmontar
+    with open("/proc/sysrq-trigger", "w") as s:
+        s.write("o")
+
+
+def main():
+    nombre = None
+    for _ in range(60):
+        nombre = dispositivo_medio()
+        if nombre:
+            break
+        time.sleep(1)
+    if not nombre:
+        registro("no encuentro el medio de arranque: no vigilo")
+        return 0
+    mapas = bloquear(bibliotecas(BLOQUEAR))
+    registro("vigilando %s (%d ficheros en RAM)" % (nombre, len(mapas)))
+    while presente(nombre):
+        time.sleep(0.25)
+    apagar()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

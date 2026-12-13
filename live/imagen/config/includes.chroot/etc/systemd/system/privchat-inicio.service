@@ -1,0 +1,14 @@
+[Unit]
+Description=PrivChat Live: bienvenida y sesion
+After=systemd-user-sessions.service live-config.service NetworkManager.service plymouth-quit-wait.service
+Conflicts=getty@tty1.service
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/privchat-live/inicio
+StandardOutput=journal
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

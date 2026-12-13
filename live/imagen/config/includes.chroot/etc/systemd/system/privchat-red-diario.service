@@ -1,0 +1,11 @@
+[Unit]
+Description=PrivChat Live: diario del wifi desde el arranque (solo depuracion, L47)
+After=systemd-udevd.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/privchat-red-diario
+
+[Install]
+WantedBy=multi-user.target
