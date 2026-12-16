@@ -1,39 +1,52 @@
-# PrivChat Live — system configuration
+# PrivChat Live — system image
 
-What PrivChat Live, the bootable USB system of PrivChat Messenger
-(<https://privchat.wiki>), adds on top of Debian.
+PrivChat Live, the bootable USB system of PrivChat Messenger
+(<https://privchat.wiki>): what it adds on top of Debian and the scripts that
+build the image.
 
-| folder | what it is |
+| path | what it is |
 |---|---|
+| `live/constructora/preparar.sh` | sets up the Debian 13 build environment, checking Debian's signing key |
+| `live/constructora/construir.sh` | builds the ISO from the desktop app's `.deb` |
+| `live/constructora/hacer-img.sh` | turns it into the USB disk image |
+| `live/constructora/arrancar.sh`, `mando.py`… | boot it in QEMU and drive it |
+| `live/imagen/auto/config` | the live-build configuration |
 | `live/imagen/config/includes.chroot/` | the files copied into the image: firewall rules, services, scripts |
 | `live/imagen/config/package-lists/` | the Debian packages installed |
 | `live/imagen/config/hooks/` | the scripts run while the image is assembled |
+| [`CHANGELOG.md`](CHANGELOG.md) | what changed in each version |
 
-The app that runs inside the system is `privchat-desktop`.
+To build the image, as root on Debian or Ubuntu:
+
+```bash
+bash live/constructora/preparar.sh
+bash live/constructora/construir.sh my-image path/to/privchat-escritorio_VERSION_amd64.deb
+bash live/constructora/hacer-img.sh my-image
+```
+
+The result is left in `/srv/live-f0/salida/`. The app that runs inside the
+system is `privchat-desktop`.
 
 This snapshot corresponds to **Android 2.36.1 (build 109), desktop 1.28.0, iPhone 1.6.1 (55) and PrivChat Live 1.28.0**.
 
 ## The other repositories
 
-- `privchat-core` — the shared core, for every platform: cryptography, protocol, storage, transports
+- `privchat-core` — the shared core for every platform (cryptography, protocol, storage, transports) and the build itself
 - `privchat-android` — the Android app
 - `privchat-desktop` — the desktop app (Windows, Linux, macOS) and the interface, which the iPhone app also uses
-- `privchat-ios` — the iPhone app shell (Swift entry point, screen-sharing extension, resources)
+- `privchat-ios` — the iPhone app shell (Swift entry point, screen-sharing extension, resources, Xcode project)
 - `privchat-bot` — the bot daemon
 - `privchat-native` — the native libraries (Tor, cryptography, camera, voice, wallet)
 
-Every repository keeps the paths of the single source tree they come from, so
-they can be laid over one another.
+Every repository gets one snapshot per release. Comments and names in the code
+are in Spanish.
 
-## What is not here
+## Documentation
 
-These repositories are published so that the code can be **read and
-audited**. They contain the code that ends up in the published binaries and
-nothing else: no tests, no build or packaging scripts, no signing material, no
-internal documents. Each is a snapshot published with every release, without
-development history.
-
-Comments are written in Spanish.
+- [Architecture](https://codeberg.org/privchat-messenger/privchat-core/src/branch/main/docs/ARCHITECTURE.md)
+- [Protocol](https://codeberg.org/privchat-messenger/privchat-core/src/branch/main/docs/PROTOCOL.md)
+- [How to contribute](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 ## Licence
 
@@ -47,8 +60,5 @@ version. See [`LICENSE`](LICENSE).
 Third-party components keep their own licences; the full notice is shipped
 inside each app.
 
-The name "PrivChat Messenger" and the logo are not covered by that licence.
-
-## Security
-
-See [`SECURITY.md`](SECURITY.md).
+The name "PrivChat Messenger" and the logo are not covered by that licence. If
+you distribute a modified version, give it another name and icon.

@@ -1,0 +1,40 @@
+#!/bin/sh
+# PrivChat Live: configuracion de live-build (Debian 13).
+# COMPRESION=xz|zstd elige la compresion del squashfs; VARIANTE=depuracion
+# anade consola serie y la bienvenida automatica (privchat.auto=es).
+set -e
+if [ "${VARIANTE:-producto}" = depuracion ]; then
+    # plymouth.ignore-serial-consoles: sin el, plymouth ve la consola serie y
+    # pinta texto en vez del logo; asi la depuracion ensena lo mismo que el producto
+    CONSOLA_SERIE="console=tty0 console=ttyS0,115200 plymouth.ignore-serial-consoles privchat.auto=es"
+    VOLUMEN=PRIVCHAT_LIVE_DEPURACION
+else
+    CONSOLA_SERIE=""
+    VOLUMEN=PRIVCHAT_LIVE
+fi
+lb config noauto \
+    --mode debian \
+    --distribution trixie \
+    --architectures amd64 \
+    --archive-areas "main non-free-firmware" \
+    --mirror-bootstrap http://deb.debian.org/debian/ \
+    --mirror-chroot http://deb.debian.org/debian/ \
+    --mirror-binary http://deb.debian.org/debian/ \
+    --mirror-chroot-security http://security.debian.org/debian-security/ \
+    --mirror-binary-security http://security.debian.org/debian-security/ \
+    --security true \
+    --updates true \
+    --apt-recommends false \
+    --binary-images iso-hybrid \
+    --bootloaders "syslinux grub-efi" \
+    --uefi-secure-boot enable \
+    --debian-installer none \
+    --memtest none \
+    --win32-loader false \
+    --linux-flavours amd64 \
+    --chroot-squashfs-compression-type "${COMPRESION:-xz}" \
+    --iso-application "PrivChat Live" \
+    --iso-volume "$VOLUMEN" \
+    --iso-publisher "PrivChat" \
+    --bootappend-live "boot=live components nopersistence init_on_free=1 init_on_alloc=1 nohibernate noresume ipv6.disable=1 noautologin quiet splash loglevel=3 ${CONSOLA_SERIE} locales=es_ES.UTF-8 keyboard-layouts=es timezone=Etc/UTC hostname=localhost username=privchat user-fullname=PrivChat user-default-groups=audio,video,bluetooth,dialout,plugdev,netdev" \
+    "${@}"
