@@ -1,5 +1,17 @@
 # Changelog — PrivChat Live
 
+## 1.29.0 — 2026-12-24
+
+- Carries desktop app 1.29.0: the Journal in My notes (a page for each day, the year calendar and “on this day”), links saved as a card without connecting to the page, notebooks, search inside voice notes, “Export to read” and the 12- or 24-hour clock.
+- Lighter wallet.
+- If you have 1.28.0 or 1.28.1 with an encrypted volume, it arrives through Tor and you only have to restart.
+
+## 1.28.1 — 2026-12-22
+
+- Following a link: when you click a link in a message, PrivChat shows it as a QR code to open on your phone. PrivChat Live still has no browser. The same goes for the support page and for "Open with another app" on a map place.
+- This is the first version that can be installed from inside: if you have 1.28.0 with an encrypted volume, it arrives through Tor and you only have to restart.
+- Carries desktop app 1.28.1.
+
 ## 1.28.0 — 2026-12-13
 
 - Updating from inside: from this version on, when a new one comes out, PrivChat downloads it through Tor into the encrypted volume, tells you to restart, and the welcome screen checks the signature and installs it. Another computer is no longer needed.
