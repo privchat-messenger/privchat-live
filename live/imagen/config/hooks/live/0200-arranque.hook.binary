@@ -7,6 +7,11 @@ set -e
 P=$(sed -n 's/^[[:space:]]*append //p' isolinux/live.cfg | head -1)
 [ -n "$P" ] || { echo "no encuentro los parametros del nucleo" >&2; exit 1; }
 SEG="nomodeset privchat.graficos=software"
+# H15-01: la bienvenida avisa si el nucleo arranca con algo que no sea esto; que la lista este al dia.
+# Con el Python de la propia imagen (../chroot): la constructora no lleva python3, y con «python3» a secas
+# la variante de producto no se podia construir (visto el 29-12; en depuracion no se mira y no se noto).
+[ -e ../config/includes.chroot/etc/privchat-live/depuracion ] || \
+    chroot ../chroot python3 /usr/lib/privchat-live/arranque.py $P $SEG findiso=/x.iso
 
 sed -i '/^insmod play/d; /^play /d' boot/grub/config.cfg
 grep -q '^set timeout=' boot/grub/config.cfg || echo 'set timeout=5' >> boot/grub/config.cfg

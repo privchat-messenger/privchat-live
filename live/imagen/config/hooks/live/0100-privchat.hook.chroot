@@ -18,6 +18,8 @@ systemctl mask getty@tty1.service serial-getty@ttyS0.service
 systemctl mask systemd-timesyncd.service apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
 # sin suspender ni hibernar (§6.8): con el volumen abierto las claves seguirian en RAM
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+# sin la consola de administrador de systemd (`systemd.debug_shell` en la linea del nucleo, H15-01)
+systemctl mask debug-shell.service
 # sin volcados de fallo
 systemctl mask systemd-coredump.socket 2>/dev/null || true
 

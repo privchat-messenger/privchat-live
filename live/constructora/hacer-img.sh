@@ -66,6 +66,15 @@ printf 'search --set=root --file /.disk/info\nset prefix=($root)/boot/grub\nconf
 # Parametros del nucleo: los de la ISO, cambiando findiso por el hueco
 PARAM=$(sed -n 's/^[[:space:]]*append //p' "$A/isolinux/live.cfg" | head -1)
 SEG="nomodeset privchat.graficos=software"
+# H15-01: la bienvenida avisa si el nucleo arranca con algo que no sea esto; que su lista este al dia.
+# (La imagen de depuracion arranca a proposito con parametros de prueba y no se mira.)
+# AQUI: la carpeta live/ cuando el guion corre copiado en /srv/live-f0 (hacer-img-en-uso.sh), como construir.sh.
+COMPROBAR="${AQUI:-$(dirname "$(readlink -f "$0")")/..}/imagen/config/includes.chroot/usr/lib/privchat-live/arranque.py"
+[ -s "$COMPROBAR" ] || { echo "ERROR: no encuentro arranque.py en $COMPROBAR (falta AQUI=.../live)"; exit 1; }
+case "$PARAM" in
+    *privchat.auto=*) ;;
+    *) python3 "$COMPROBAR" $PARAM $SEG live-media-path=/live-a live-media-path=/live-b ;;
+esac
 cat > "$P/boot/grub/grub.cfg" <<EOF
 source /boot/grub/config.cfg
 # El hueco activo y el otro; el actualizador (F4) cambia /boot/grub/hueco.cfg

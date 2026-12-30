@@ -1,5 +1,11 @@
 # Changelog — PrivChat Live
 
+## 1.29.1 — 2026-12-29
+
+- Carries desktop app 1.29.1, with its security fixes.
+- If someone changes the boot options on the USB stick, the welcome screen warns you and will not open the volume.
+- If you have an earlier version with an encrypted volume, it arrives through Tor and you only have to restart.
+
 ## 1.29.0 — 2026-12-24
 
 - Carries desktop app 1.29.0: the Journal in My notes (a page for each day, the year calendar and “on this day”), links saved as a card without connecting to the page, notebooks, search inside voice notes, “Export to read” and the 12- or 24-hour clock.

@@ -26,6 +26,7 @@ sys.path.insert(0, "/usr/lib/privchat-live")
 import volumen  # noqa: E402
 import actualizar  # noqa: E402
 import clonar  # noqa: E402
+import arranque  # noqa: E402
 
 RUN = "/run/privchat-live"
 ETC = "/etc/privchat-live"
@@ -53,6 +54,25 @@ TECLADOS = [
 ]
 
 T = {
+    # H15-01: el USB ha arrancado con parámetros que no son los suyos.
+    "arranque_raro": {
+        "es": "⚠ Este USB no ha arrancado como se hizo. Alguien ha cambiado su arranque, o se ha cambiado a mano en "
+              "el menú. Con ese cambio, otra persona puede estar viendo lo que escribes aquí.\n"
+              "No escribas tu frase. Apaga, y vuelve a crear el USB desde una descarga comprobada.\n"
+              "Lo que sobra: %s",
+        "en": "⚠ This USB did not start the way it was made. Someone has changed how it boots, or it was changed by "
+              "hand in the menu. With that change, someone else may be watching what you type here.\n"
+              "Do not type your passphrase. Power off, and create the USB again from a verified download.\n"
+              "Unexpected: %s",
+        "ru": "⚠ Этот USB загрузился не так, как был создан. Кто-то изменил его загрузку, или она была изменена "
+              "вручную в меню. При таком изменении кто-то другой может видеть то, что вы здесь вводите.\n"
+              "Не вводите свою фразу. Выключите компьютер и создайте USB заново из проверенной загрузки.\n"
+              "Лишнее: %s",
+        "zh": "⚠ 此 USB 的启动方式与制作时不同。有人更改了它的启动项，或在菜单中手动更改过。"
+              "这样一来，别人可能看得到你在这里输入的内容。\n"
+              "不要输入你的口令短语。请关机，并用经过验证的下载重新制作 USB。\n"
+              "多出的参数：%s",
+    },
     "titulo": {"es": "Bienvenida a PrivChat Live", "en": "Welcome to PrivChat Live",
                "ru": "Добро пожаловать в PrivChat Live", "zh": "欢迎使用 PrivChat Live"},
     # L47: sin tarjeta wifi a la vista. Lo medido el 13-12: con el «inicio
@@ -318,6 +338,9 @@ class Bienvenida(Gtk.Window):
         super().__init__(title="PrivChat Live")
         self.idioma = "es"
         self.cmd = leer_cmdline()
+        # H15-01: lo que sobra en la línea del núcleo. En la imagen de depuración no se mira:
+        # se arranca a propósito con parámetros de prueba.
+        self.arranque_raro = [] if os.path.exists(os.path.join(ETC, "depuracion")) else arranque.raros(self.cmd)
         self.ajuste_hora = None  # datetime local elegido, o None si no se toca
         self.ocupado = False
         self.error_vol = None  # (clave, detalle) del ultimo fallo del volumen
@@ -336,9 +359,13 @@ class Bienvenida(Gtk.Window):
         self.construir()
         self.cambiar_idioma("es")
         # «Las demas veces: pide la frase. Debajo, seguir sin guardar nada» (§7.4)
-        if self.modo_vol == "abrir":
+        if self.modo_vol == "abrir" and not self.arranque_raro:
             self.r_volumen.set_active(True)
             GLib.idle_add(self.e_frase.grab_focus)
+        if self.arranque_raro:
+            # Con el arranque tocado no se pide la frase: solo cabe la sesión que no guarda nada, o apagar.
+            self.r_amnesica.set_active(True)
+            self.r_volumen.set_sensitive(False)
         if auto:
             GLib.idle_add(self.auto, auto)
 
@@ -360,6 +387,10 @@ class Bienvenida(Gtk.Window):
 
         self.l_titulo = Gtk.Label(xalign=0)
         caja.pack_start(self.l_titulo, False, False, 0)
+        self.l_arranque = Gtk.Label(xalign=0)
+        self.l_arranque.set_line_wrap(True)
+        self.l_arranque.set_no_show_all(True)
+        caja.pack_start(self.l_arranque, False, False, 0)
         # L47: no hay tarjeta wifi, o está apagada con la tecla
         self.l_wifi = Gtk.Label(xalign=0)
         self.l_wifi.set_line_wrap(True)
@@ -626,6 +657,10 @@ class Bienvenida(Gtk.Window):
         self.idioma = cod
         _, _, _, teclado, zona = next(i for i in IDIOMAS if i[0] == cod)
         self.l_titulo.set_markup("<span size='xx-large' weight='bold'>%s</span>" % GLib.markup_escape_text(self.t("titulo")))
+        if self.arranque_raro:
+            self.l_arranque.set_markup("<span size='large' weight='bold' foreground='#b00020'>%s</span>"
+                                       % GLib.markup_escape_text(self.t("arranque_raro") % " ".join(self.arranque_raro)[:300]))
+            self.l_arranque.show()
         for l, k in ((self.l_idioma, "idioma"), (self.l_teclado, "teclado"), (self.l_hora, "hora"),
                      (self.l_guardar, "guardar")):
             l.set_markup("<b>%s</b>" % GLib.markup_escape_text(self.t(k)))
